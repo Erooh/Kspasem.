@@ -1,6 +1,6 @@
 // Kspasem service worker (վեբ/PWA տարբերակ)՝ ամբողջ հավելվածը աշխատում է օֆլայն
 // + ցույց է տալիս ծանուցումները։ APK-ում պետք չէ. այնտեղ ֆայլերը արդեն հեռախոսի մեջ են։
-var CACHE = 'kspasem-v32';
+var CACHE = 'kspasem-v33';
 var CORE = ['./', 'index.html', 'app.js', 'firebase-config.js', 'ai-config.js', 'push-config.js', 'style.css', 'manifest.json',
   'assets/icons/icon-192.png', 'assets/icons/icon-180.png', 'assets/icons/icon-512.png', 'assets/icons/logo.png', 'assets/icons/premium-badge.png',
   'assets/images/background.jpg', 'assets/images/lock-background.png', 'assets/images/setup-hero.png', 'assets/images/achievement.png',
