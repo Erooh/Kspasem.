@@ -1854,6 +1854,8 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     updateMemLimitNote();
 
     if(typeof updateCoupleSyncUI === 'function') updateCoupleSyncUI();
+    // Պրեմիումը կամ կապը կարող է ուշ գալ. այդ պահին միացնում ենք լսողները
+    if(coupleReady) ensureCoupleListeners();
   }
 
   function celebratePremiumUnlock(){
@@ -1987,6 +1989,24 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   var coupleUnsub = null;
   var coupleIncomingUnsub = null;
   var couplePendingUnsub = null;
+  var coupleListenId = null;
+  var coupleReady = false;
+  var coupleRequest = null;   // դեռ չպատասխանված մուտքային հայտը
+
+  function refreshOpenNotifList(){
+    if(notifModal.classList.contains('active')) renderNotifList();
+  }
+
+  function ensureCoupleListeners(){
+    if(!db) return;
+    if(getPartnerCode()){
+      if(isPremium()) startCoupleListener();
+      return;
+    }
+    // Մուտքային հայտերը լսում ենք միշտ (նաև առանց Պրեմիումի և երբ մեր հայտն է սպասման մեջ)
+    if(!coupleIncomingUnsub) watchIncomingRequests();
+    if(getPendingTarget() && !couplePendingUnsub && isPremium()) watchPendingRequest(getPendingTarget());
+  }
 
   function getPartnerCode(){
     try{ return localStorage.getItem('kspasemPartnerCode') || ''; }catch(err){ return ''; }
@@ -2018,15 +2038,18 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     var coupleLinkedIndicator = document.getElementById('coupleLinkedIndicator');
     if(coupleLinkedBox) coupleLinkedBox.style.display = linked ? 'flex' : 'none';
     if(couplePendingBox) couplePendingBox.style.display = pending ? 'flex' : 'none';
-    if(coupleLinkForm) coupleLinkForm.style.display = (linked || pending) ? 'none' : 'block';
+    var incoming = !linked && coupleIncomingBox && coupleIncomingBox.style.display === 'flex';
+    if(coupleLinkForm) coupleLinkForm.style.display = (linked || pending || incoming) ? 'none' : 'block';
     if(coupleLinkedIndicator) coupleLinkedIndicator.style.display = linked ? 'flex' : 'none';
   }
 
   function startCoupleListener(){
-    if(coupleUnsub){ coupleUnsub(); coupleUnsub = null; }
     var coupleId = getCoupleId();
     if(!db || !coupleId || !isPremium()) return;
-    coupleUnsub = db.collection('couples').doc(coupleId).onSnapshot(function(doc){
+    if(coupleUnsub && coupleListenId === coupleId) return;
+    if(coupleUnsub){ coupleUnsub(); coupleUnsub = null; }
+    coupleListenId = coupleId;
+    var docUnsub = db.collection('couples').doc(coupleId).onSnapshot(function(doc){
       if(!doc.exists) return;
       var data = doc.data();
 
@@ -2042,6 +2065,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         updatePremiumUI();
         updateCoupleSyncUI();
         watchIncomingRequests();
+        addNotification('premium', data.disconnectedBy + ' կոդով օգտատերը չեղարկել է կապակցումը։', 'Կապակցումը չեղարկվեց', data.disconnectedAt);
         showMilestoneToast('Զույգդ անջատեց Couple Sync-ը');
         return;
       }
@@ -2080,7 +2104,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       }
     }, function(){ /* լուռ սխալ, ցանցի խնդիր */ });
 
-    db.collection('couples').doc(coupleId).collection('notes').orderBy('date','desc').limit(30)
+    var notesUnsub = db.collection('couples').doc(coupleId).collection('notes').orderBy('date','desc').limit(30)
       .onSnapshot(function(snap){
         snap.docChanges().forEach(function(change){
           if(change.type !== 'added') return;
@@ -2106,6 +2130,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           showMilestoneToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : '💌 Նոր գրառում զույգիցդ');
         });
       });
+    coupleUnsub = function(){ docUnsub(); notesUnsub(); };
   }
 
   // Ջնջում ենք memDB-ից cutoff ամսաթվից հետո ավելացված բոլոր հիշողությունները
@@ -2243,8 +2268,12 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     var coupleId = getCoupleId();
     if(db && coupleId){
       db.collection('couples').doc(coupleId).get().then(function(doc){
-        var existingConnectedAt = doc.exists ? doc.data().connectedAt : null;
-        if(doc.exists && doc.data().returnDate){
+        var stale = !!(doc.exists && doc.data().disconnectedAt);
+        var existingConnectedAt = doc.exists && !stale ? doc.data().connectedAt : null;
+        if(stale){
+          db.collection('couples').doc(coupleId).set({ disconnectedAt: null, disconnectedBy: null }, { merge:true }).catch(function(){});
+        }
+        if(doc.exists && !stale && doc.data().returnDate){
           startInput.value = doc.data().startDate || startInput.value;
           returnInput.value = doc.data().returnDate || returnInput.value;
           updateDisplay(startInput, startPlaceholder, startValue);
@@ -2296,16 +2325,42 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   // Սպասում ենք մեզ եկող հայտերին (B-ի կողմից)
   function watchIncomingRequests(){
     if(coupleIncomingUnsub){ coupleIncomingUnsub(); coupleIncomingUnsub = null; }
-    if(!db || !isPremium() || getPartnerCode()) return;
+    if(!db || getPartnerCode()) return;
     coupleIncomingUnsub = db.collection('linkRequests').doc(getDeviceCode()).onSnapshot(function(doc){
       if(!doc.exists || doc.data().status !== 'pending'){
+        coupleRequest = null;
         if(coupleIncomingBox) coupleIncomingBox.style.display = 'none';
+        updateCoupleSyncUI();
+        var d = doc.exists ? doc.data() : null;
+        if(d && d.status === 'cancelled'){
+          var told = null;
+          try{ told = localStorage.getItem('kspasemLastLinkCancelSeen'); }catch(err){}
+          if(d.cancelledAt !== told){
+            try{ localStorage.setItem('kspasemLastLinkCancelSeen', d.cancelledAt); }catch(err){}
+            addNotification('premium', d.fromCode + ' կոդով օգտատերը չեղարկել է կապակցման հայտը։', 'Հայտը չեղարկվեց', d.cancelledAt);
+            showMilestoneToast('Կապակցման հայտը չեղարկվեց');
+          }
+        }
+        refreshOpenNotifList();
         return;
       }
       var data = doc.data();
+      coupleRequest = data;
       if(coupleIncomingFrom) coupleIncomingFrom.textContent = data.fromCode;
       if(coupleIncomingBox) coupleIncomingBox.style.display = 'flex';
       if(coupleLinkForm) coupleLinkForm.style.display = 'none';
+      // Ծանուցում ամեն նոր հայտի համար՝ մեկ անգամ
+      var seen = null;
+      try{ seen = localStorage.getItem('kspasemLastLinkRequestSeen'); }catch(err){}
+      if(data.date !== seen){
+        try{ localStorage.setItem('kspasemLastLinkRequestSeen', data.date); }catch(err){}
+        addNotification('linkRequest', data.fromCode + ' կոդով օգտատերը ուզում է կապակցվել քեզ հետ։', '💌 Կապակցման նամակ', data.date);
+        showMilestoneToast('💌 Կապակցվելու նոր հայտ ունես');
+      }
+      refreshOpenNotifList();
+    }, function(err){
+      console.error('link request listener error', err);
+      coupleIncomingUnsub = null;
     });
   }
 
@@ -2341,7 +2396,12 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     couplePendingCancelBtn.addEventListener('click', function(){
       var target = getPendingTarget();
       if(db && target){
-        db.collection('linkRequests').doc(target).delete().catch(function(){});
+        var ref = db.collection('linkRequests').doc(target);
+        ref.get().then(function(doc){
+          var d = doc.exists ? doc.data() : null;
+          if(!d || d.fromCode !== getDeviceCode() || d.status !== 'pending') return;
+          return ref.set({ status: 'cancelled', cancelledAt: new Date().toISOString() }, { merge: true });
+        }).catch(function(){});
       }
       setPendingTarget('');
       if(couplePendingUnsub){ couplePendingUnsub(); couplePendingUnsub = null; }
@@ -2353,6 +2413,10 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     coupleAcceptBtn.addEventListener('click', function(){
       var fromCode = coupleIncomingFrom ? coupleIncomingFrom.textContent : '';
       if(!fromCode || !db) return;
+      if(!isPremium()){
+        showMilestoneToast('🔒 Հաստատելու համար անհրաժեշտ է Պրեմիում');
+        return;
+      }
       db.collection('linkRequests').doc(getDeviceCode()).set({ status: 'accepted' }, { merge: true }).then(function(){
         if(coupleIncomingBox) coupleIncomingBox.style.display = 'none';
         finalizeLink(fromCode, false);
@@ -2410,15 +2474,18 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   }
 
   // Հետաձգում ենք մինչև isPremium()-ը հասանելի դառնա (checkPremiumStatus-ից հետո)
+  var startedWithoutDb = !db;
   setTimeout(function(){
-    if(!isPremium()) return;
-    if(getPartnerCode()){
-      startCoupleListener();
-    } else if(getPendingTarget()){
-      watchPendingRequest(getPendingTarget());
-      updateCoupleSyncUI();
-    } else {
-      watchIncomingRequests();
+    coupleReady = true;
+    updateCoupleSyncUI();
+    ensureCoupleListeners();
+    // Դանդաղ ինտերնետ. Firebase-ը կարող է բեռնվել ապպից հետո
+    if(startedWithoutDb && window.__kspDbReady){
+      window.__kspDbReady.then(function(d){
+        if(!d) return;
+        watchPremiumStatus();
+        ensureCoupleListeners();
+      });
     }
   }, 800);
 
@@ -3185,6 +3252,25 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           '<div style="color:rgba(255,255,255,0.85); font-size:12.5px; font-weight:400; line-height:1.4;">' + escapeNotifHtml(n.text) + '</div>' +
           '<div style="color:rgba(255,255,255,0.4); font-size:10.5px; margin-top:3px;">' + d.toLocaleString('hy-AM') + '</div>' +
         '</div>';
+      // Դեռ ակտուալ կապակցման նամակ՝ հաստատելու/մերժելու կոճակներով
+      if(n.type === 'linkRequest' && coupleRequest && coupleRequest.date === n.date && !getPartnerCode()){
+        var actions = document.createElement('div');
+        actions.style.cssText = 'display:flex; gap:8px; margin-top:8px;';
+        [['Հաստատել', coupleAcceptBtn, '#3f7d4e'], ['Մերժել', coupleDeclineBtn, 'rgba(224,137,122,0.35)']].forEach(function(a){
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = a[0];
+          b.style.cssText = 'flex:1; padding:9px; border:none; border-radius:11px; font-family:inherit; font-size:12.5px; font-weight:700; color:#fff; cursor:pointer; background:' + a[2] + ';';
+          b.addEventListener('click', function(){
+            var needPremium = a[1] === coupleAcceptBtn && !isPremium();
+            notifModal.classList.remove('active');
+            if(needPremium) document.getElementById('premiumBtn').click();
+            a[1].click();
+          });
+          actions.appendChild(b);
+        });
+        row.lastElementChild.appendChild(actions);
+      }
       notifList.appendChild(row);
     });
   }
