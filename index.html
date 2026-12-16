@@ -768,7 +768,6 @@
         </div>
         <div>
           <div style="color:rgba(0,0,0,0.92); font-weight:700; font-size:15px;" id="premiumHeaderStatus">Ստուգում ենք...</div>
-          <div style="position:relative; color:rgba(0,0,0,0.62); font-size:12px;">Քո կոդը՝ <span id="premiumDeviceCode" style="color:#e8b84b; font-weight:700; cursor:pointer; -webkit-tap-highlight-color:transparent;">—</span><span id="codeCopiedHint" style="position:absolute; left:0; top:100%; margin-top:3px; font-size:11px; color:rgba(255,255,255,0.85); opacity:0; transition:opacity 0.8s ease; pointer-events:none; white-space:nowrap;">Կոդը պատճենվեց ✓</span></div>
         </div>
       </div>
 
@@ -1080,6 +1079,11 @@
   </div>
 
   <div class="ts-rows">
+    <div class="ts-label">Քո կոդը</div>
+    <div class="ts-row" style="justify-content:space-between;">
+      <span id="premiumDeviceCode" style="font-weight:700; cursor:pointer; -webkit-tap-highlight-color:transparent;">—</span>
+      <span id="codeCopiedHint" style="font-size:11px; opacity:0; transition:opacity 0.8s ease; pointer-events:none; white-space:nowrap;">Կոդը պատճենվեց ✓</span>
+    </div>
     <div class="ts-label">Զինվորի անունը</div>
     <div class="ts-row" id="tsNameRow" style="cursor:pointer;">
       <span style="display:flex; align-items:center; gap:6px; flex:1; justify-content:flex-start; min-width:0;">
