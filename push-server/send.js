@@ -14,11 +14,29 @@ const db = admin.firestore();
   const now = Date.now();
   const snap = await db.collection('pushSubs').get();
   let sentCount = 0, removed = 0;
+  const couples = (await db.collection('couples').get()).docs;
   for (const doc of snap.docs) {
     const d = doc.data();
     if (!d.sub || !d.sub.endpoint || !Array.isArray(d.items)) continue;
     const sent = Object.assign({}, d.sent || {});
     const due = d.items.filter((it) => it.at <= now && now - it.at < WINDOW_MS && !sent[it.id]).sort((a, b) => a.at - b.at);
+    // Կապակցման նամակ. եթե այս սարքին հայտ է եկել, ուղարկում ենք մեկ անգամ
+    const req = (await db.collection('linkRequests').doc(doc.id).get()).data();
+    if (req && req.status === 'pending') {
+      const at = Date.parse(req.date), id = 'link_' + at;
+      if (now - at < WINDOW_MS && !sent[id]) due.push({ id, title: '💌 Կապակցման նամակ', body: req.fromCode + ' կոդով օգտատերը ուզում է կապակցվել քեզ հետ։', tag: 'kspasem-link' });
+    }
+    if (req && req.status === 'cancelled') {
+      const at = Date.parse(req.cancelledAt), id = 'cancel_' + at;
+      if (now - at < WINDOW_MS && !sent[id]) due.push({ id, title: 'Հայտը չեղարկվեց', body: req.fromCode + ' կոդով օգտատերը չեղարկել է կապակցման հայտը։', tag: 'kspasem-link' });
+    }
+    // Կապակցումը անջատել է զույգը
+    for (const c of couples) {
+      const x = c.data(), codes = c.id.split('_');
+      if (!x.disconnectedAt || !codes.includes(doc.id) || x.disconnectedBy === doc.id) continue;
+      const at = Date.parse(x.disconnectedAt), id = 'unlink_' + at;
+      if (now - at < WINDOW_MS && !sent[id]) due.push({ id, title: 'Կապակցումը չեղարկվեց', body: x.disconnectedBy + ' կոդով օգտատերը չեղարկել է կապակցումը։', tag: 'kspasem-link' });
+    }
     let gone = false;
     for (const it of due) {
       try {
