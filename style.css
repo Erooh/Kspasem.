@@ -4330,3 +4330,10 @@
   .splash{ height:100lvh; min-height:100lvh; }
 }
 .orb{ display:none !important; }
+/* Couple Sync՝ սպասման տուփը թափանցիկ, ինչպես մնացած քարտերը */
+#couplePendingBox{
+  background:rgba(255,255,255,0.05) !important;
+  border:1px solid rgba(255,255,255,0.3);
+}
+/* Տվյալներ՝ «Քո կոդը» ոսկեգույն */
+.name-sheet .ts-row #premiumDeviceCode{ color:#e8b84b !important; letter-spacing:1px; }
