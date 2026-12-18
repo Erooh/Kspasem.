@@ -3747,7 +3747,21 @@
     transition: transform .3s cubic-bezier(.22,.9,.3,1), opacity .25s ease !important;
   }
   .reset-modal.active .reset-modal-card{ transform:none; opacity:1; }
-  #notifModal .reset-modal-card{ background: rgba(30,36,30,0.78) !important; }
+  /* Ծանուցումներ՝ նույն գլխավոր նկարը ֆոնին, թափանցիկ ծանուցումներ */
+  #notifModal.reset-modal{
+    background-color:var(--brand-deep) !important;
+    background-image:linear-gradient(180deg, rgba(3,16,10,0.55) 0%, rgba(3,16,10,0.35) 45%, rgba(3,16,10,0.75) 100%), var(--bg-photo) !important;
+    background-size:cover !important; background-position:center !important; background-repeat:no-repeat !important;
+    -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  }
+  #notifModal .reset-modal-card{ background:transparent !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; box-shadow:none !important; }
+  #notifModal #notifList > div{ background:transparent !important; border-bottom-color:rgba(255,255,255,0.16) !important; }
+  #notifModal #notifList div{ color:rgba(255,255,255,0.88) !important; }
+  #notifModal .reset-modal-card > div:first-child div{ color:#fff !important; }
+  #notifModal #notifCloseBtn{ background:rgba(255,255,255,0.16) !important; color:#fff !important; }
+  /* վերնագիրը և ✕-ը սահում են ցանկի հետ միասին */
+  #notifModal .reset-modal-card{ display:block !important; overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
+  #notifModal #notifList{ overflow:visible !important; flex:none !important; display:flex !important; }
 
   /* Goals: space at the very bottom */
   .goals-screen{ padding-bottom: calc(env(safe-area-inset-bottom,0px) + 130px) !important; }
