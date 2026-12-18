@@ -3621,11 +3621,11 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     }
     arr.forEach(function(n){
       var row = document.createElement('div');
-      row.style.cssText = 'display:flex; gap:14px; align-items:flex-start; background:#f4f6f9; border:1px solid rgba(15,23,42,0.07); border-radius:18px; padding:14px;';
+      row.style.cssText = 'display:flex; gap:14px; align-items:flex-start; background:transparent; border:none; border-bottom:1px solid rgba(15,23,42,0.08); border-radius:0; padding:14px 4px;';
       var d = new Date(n.date);
       var titleHtml = n.title ? '<div style="color:#1e293b; font-size:15px; font-weight:800; line-height:1.35; margin-bottom:2px;">' + escapeNotifHtml(n.title) + '</div>' : '';
       row.innerHTML =
-        '<div style="width:48px; height:48px; flex-shrink:0; border-radius:14px; background:rgba(63,125,78,0.13); display:flex; align-items:center; justify-content:center;"><img src="assets/images/day-celebrate-icon.png" style="width:28px; height:28px; border-radius:7px; object-fit:cover;"></div>' +
+        '<div style="width:48px; height:48px; flex-shrink:0; border-radius:14px; background:#fff; border:1px solid rgba(15,23,42,0.08); display:flex; align-items:center; justify-content:center;"><img src="assets/images/day-celebrate-icon.png" style="width:28px; height:28px; border-radius:7px; object-fit:cover;"></div>' +
         '<div style="flex:1; min-width:0;">' +
           titleHtml +
           '<div style="color:#475569; font-size:13.5px; font-weight:400; line-height:1.4;">' + escapeNotifHtml(n.text) + '</div>' +
