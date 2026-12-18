@@ -2143,6 +2143,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           var n = change.doc.data();
           var alreadySeen = firstRun || seenNotes.indexOf(change.doc.id) !== -1;
           markSeen(change.doc.id);
+          if(alreadySeen) return; // արդեն մշակված գրառում՝ ապպը նորից բացելիս չենք կրկնում
           if(n.fromCode === getDeviceCode()) return; // սեփական գրառումը արդեն IndexedDB-ում է
           if((n.memType || 'letter') === 'photo') return; // նկարները հիշողության սրվակում ավտոմատ չեն ավելանում՝ միայն օգտատերն է ավելացնում
           if(!memDB) return;
@@ -2550,8 +2551,8 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function openImageViewer(src){
     var v = document.createElement('div');
     v.style.cssText = 'position:fixed; inset:0; z-index:400; background:rgba(0,0,0,0.92); display:flex; align-items:center; justify-content:center;';
-    v.innerHTML = '<img style="max-width:100%; max-height:100%; object-fit:contain;">' +
-      '<span class="img-viewer-close" style="position:absolute; top:calc(16px + env(safe-area-inset-top, 0px)); right:20px; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.16); color:#fff; font-size:16px; cursor:pointer; z-index:2;">✕</span>';
+    v.innerHTML = '<img style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px;">' +
+      '<button type="button" class="mem-lightbox-close ts-icon-btn" aria-label="Փակել"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     v.firstChild.src = src;
     v.addEventListener('click', function(){ v.remove(); });
     document.body.appendChild(v);
