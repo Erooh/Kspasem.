@@ -2120,7 +2120,9 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         var changed = (data.startDate && data.startDate !== startInput.value) || (data.returnDate && data.returnDate !== returnInput.value);
         if(changed){
           applyDates(data.startDate, data.returnDate);
-          if(data.updatedBy && data.updatedBy !== getDeviceCode()){
+          var lastDatesNotif = ''; try{ lastDatesNotif = localStorage.getItem('kspasemLastDatesNotif') || ''; }catch(e){}
+          if(data.updatedBy && data.updatedBy !== getDeviceCode() && (data.updatedAt || '') !== lastDatesNotif){
+            try{ localStorage.setItem('kspasemLastDatesNotif', data.updatedAt || ''); }catch(e){}
             addNotification('premium', 'Նոր ամսաթվերը արդեն կիրառված են քո ապպում։', '📆 Զույգդ փոխել է ամսաթվերը', data.updatedAt);
           }
         }
@@ -3796,6 +3798,19 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     resetYesBtn.disabled = true;
     resetYesBtn.textContent = '...';
 
+    // Զրոյացնելիս կապակցումն էլ է կտրվում. զույգին նշում ենք «անջատված» մինչև տվյալների ջնջումը
+    var resetDisconnect = Promise.resolve();
+    try{
+      var rcId = getCoupleId();
+      if(db && rcId){
+        if(coupleUnsub){ coupleUnsub(); coupleUnsub = null; }
+        resetDisconnect = Promise.race([
+          db.collection('couples').doc(rcId).set({ disconnectedAt: new Date().toISOString(), disconnectedBy: getDeviceCode() }, { merge:true }),
+          new Promise(function(r){ setTimeout(r, 3000); })
+        ]).catch(function(){});
+      }
+    }catch(err){}
+
     // Clear all localStorage keys used by the app
     try{
       localStorage.removeItem('kspasemSetupData');
@@ -3867,7 +3882,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
     Promise.all(['kspasemPhotoDB','kspasemSongDB','kspasemMemoriesDB','kspasemSpecialDB'].map(function(n){
       return wipeIndexedDB(n).then(function(){ return deleteIndexedDB(n); });
-    })).then(function(){
+    }).concat([resetDisconnect])).then(function(){
       resetModal.classList.remove('active');
       window.location.reload();
     });
@@ -4421,6 +4436,19 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   // ----- Հավելվածի ներսում բարի լույս / բարի գիշեր (զանգակի ցանկի համար) -----
   function checkGreetings(){
     var now = new Date(), h = now.getHours(), key = dayKey(now);
+    // Նոր գրանցվածի մոտ այսօրվա արդեն անցած ողջույնները չեն ցուցադրվում. գալիս են միայն իրենց ժամին
+    if(!getSetup()) return;
+    try{
+      if(!localStorage.getItem('kspasemGreetInit')){
+        localStorage.setItem('kspasemGreetInit', '1');
+        var existing = localStorage.getItem('kspasemGreetMorning') || localStorage.getItem('kspasemGreetNight');
+        if(!existing){
+          if(h >= 10) localStorage.setItem('kspasemGreetMorning', key);
+          if(h >= 23) localStorage.setItem('kspasemGreetNight', key);
+          return;
+        }
+      }
+    }catch(e){}
     function deliver(kind){
       var m = kind === 'morning', text = pick(texts(kind), now), title = m ? 'Բարի լույս' : 'Բարի գիշեր';
       try{ window.__kspAddNotification && window.__kspAddNotification('greeting', text, title); }catch(e){}
