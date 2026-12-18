@@ -3623,13 +3623,13 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       var row = document.createElement('div');
       row.style.cssText = 'display:flex; gap:14px; align-items:flex-start; background:transparent; border:none; border-bottom:1px solid rgba(15,23,42,0.08); border-radius:0; padding:14px 4px;';
       var d = new Date(n.date);
-      var titleHtml = n.title ? '<div style="color:#1e293b; font-size:15px; font-weight:800; line-height:1.35; margin-bottom:2px;">' + escapeNotifHtml(n.title) + '</div>' : '';
+      var titleHtml = n.title ? '<div style="color:#1e293b; font-size:13.5px; font-weight:800; line-height:1.35; margin-bottom:2px;">' + escapeNotifHtml(n.title) + '</div>' : '';
       row.innerHTML =
-        '<div style="width:48px; height:48px; flex-shrink:0; border-radius:14px; background:#fff; border:1px solid rgba(15,23,42,0.08); display:flex; align-items:center; justify-content:center;"><img src="assets/images/day-celebrate-icon.png" style="width:28px; height:28px; border-radius:7px; object-fit:cover;"></div>' +
+        '<div style="width:40px; height:40px; flex-shrink:0; border-radius:12px; background:transparent; border:none; display:flex; align-items:center; justify-content:center;"><img src="assets/images/day-celebrate-icon.png" style="width:28px; height:28px; border-radius:7px; object-fit:cover;"></div>' +
         '<div style="flex:1; min-width:0;">' +
           titleHtml +
-          '<div style="color:#475569; font-size:13.5px; font-weight:400; line-height:1.4;">' + escapeNotifHtml(n.text) + '</div>' +
-          '<div style="color:#94a3b8; font-size:11.5px; margin-top:4px;">' + d.toLocaleString('hy-AM') + '</div>' +
+          '<div style="color:#475569; font-size:12px; font-weight:400; line-height:1.4;">' + escapeNotifHtml(n.text) + '</div>' +
+          '<div style="color:#94a3b8; font-size:10.5px; margin-top:4px;">' + d.toLocaleString('hy-AM') + '</div>' +
         '</div>';
       // Առաջարկ զույգից. նկար/երգ ձախ կողմում (սեղմելիս բացվում է), կոճակներ՝ ներքևում
       if(n.type === 'proposal'){
@@ -3698,8 +3698,10 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     });
   }
 
+  notifList.addEventListener('scroll', function(){ notifModal.classList.toggle('scrolled', notifList.scrollTop > 6); });
   notifBell.addEventListener('click', function(){
     renderNotifList();
+    notifModal.classList.remove('scrolled'); notifList.scrollTop = 0;
     notifModal.classList.add('active');
     var arr = getNotifications();
     arr.forEach(function(n){ n.read = true; });
