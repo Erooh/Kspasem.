@@ -1996,6 +1996,36 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   var coupleReady = false;
   var coupleRequest = null;   // դեռ չպատասխանված մուտքային հայտը
 
+  // Գլխավոր էկրանը բացվա՞ծ է (splash, PIN և onboarding էկրաններից հետո)
+  function homeReady(){
+    var sp = document.getElementById('splash'), lk = document.getElementById('appLockScreen'), ob = document.getElementById('onboardingScreen'), dk = document.getElementById('mainDock');
+    if(sp && sp.style.display !== 'none' && getComputedStyle(sp).display !== 'none') return false;
+    if(lk && lk.classList.contains('active')) return false;
+    if(ob && ob.classList.contains('active')) return false;
+    return !!(dk && dk.classList.contains('visible'));
+  }
+  function whenHomeReady(cb){ (function w(){ if(homeReady()) cb(); else setTimeout(w, 600); })(); }
+  function systemNotify(title, text, tag){
+    whenHomeReady(function(){ try{ window.__kspSystemNotify && window.__kspSystemNotify(title, text, tag); }catch(e){} });
+  }
+  // Ապպը բացվելիս (գլխավոր էկրանից հետո) ցույց ենք տալիս դեռ չպատասխանված նամակները
+  var lastAutoOpenKey = '';
+  function maybeOpenNotifs(){
+    whenHomeReady(function(){
+      var ids = getNotifications().filter(function(n){
+        return (n.type === 'proposal' && n.status === 'pending') ||
+          (n.type === 'linkRequest' && coupleRequest && coupleRequest.date === n.date && !getPartnerCode());
+      }).map(function(n){ return (n.pid || 'l') + n.date; });
+      var key = ids.join('|');
+      if(!key || key === lastAutoOpenKey) return;
+      lastAutoOpenKey = key;
+      renderNotifList();
+      notifModal.classList.add('active');
+      var arr = getNotifications(); arr.forEach(function(n){ n.read = true; }); saveNotifications(arr); updateNotifDot();
+    });
+  }
+  setTimeout(maybeOpenNotifs, 3000);
+
   function refreshOpenNotifList(){
     if(notifModal.classList.contains('active')) renderNotifList();
   }
@@ -2084,7 +2114,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           }
         }
       }
-    }, function(){ /* լուռ սխալ, ցանցի խնդիր */ });
+    }, syncErr);
 
     var notesUnsub = db.collection('couples').doc(coupleId).collection('notes').orderBy('date','desc').limit(30)
       .onSnapshot(function(snap){
@@ -2121,7 +2151,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         if(cutoff0 && p.createdAt < cutoff0) return;
         handleProposal(ch.doc.id, p);
       });
-    }, function(){});
+    }, syncErr);
     coupleUnsub = function(){ docUnsub(); notesUnsub(); propUnsub(); };
   }
 
@@ -2185,6 +2215,11 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
   /* ===== Couple Sync՝ ամբողջական համաժամացում ===== */
   var CHUNK = 600000, SONG_MAX = 9000000;
+  function syncErr(e){
+    var m = (e && (e.code || e.message)) || 'սխալ';
+    showMilestoneToast('⚠️ Համաժամացման սխալ՝ ' + m);
+    try{ console.error('sync error', e); }catch(x){}
+  }
   function coupleRef(){ var id = getCoupleId(); return (db && id) ? db.collection('couples').doc(id) : null; }
 
   // Մեծ տվյալները (նկար, երգ) կտրում ենք կտորների՝ Firestore-ի 1ՄԲ սահմանաչափի համար
@@ -2299,9 +2334,9 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         writeMedia('bsg' + ts, s.dataUrl).then(function(n){ base.song = { key: 'bsg' + ts, parts: n, name: s.name || 'երգ' }; }).catch(function(){}).then(res);
       });
     }));
-    Promise.all(jobs.map(function(p){ return p.catch(function(){}); })).then(function(){
+    Promise.all(jobs.map(function(p){ return p.catch(syncErr); })).then(function(){
       return ref.set({ startDate: base.startDate, returnDate: base.returnDate, updatedAt: base.createdAt, updatedBy: getDeviceCode(), base: base }, { merge: true });
-    }).catch(function(){});
+    }).catch(syncErr);
   }
   function applyBase(base){
     var seen = null;
@@ -2326,7 +2361,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function sendProposal(pid, doc, title, body){
     var ref = coupleRef(); if(!ref || !isPremium() || !getPartnerCode()) return Promise.resolve();
     doc.fromCode = getDeviceCode(); doc.createdAt = new Date().toISOString(); doc.status = 'pending';
-    return ref.collection('proposals').doc(pid).set(doc).then(function(){ pushEvent(title, body); }).catch(function(){});
+    return ref.collection('proposals').doc(pid).set(doc).then(function(){ pushEvent(title, body); }).catch(syncErr);
   }
   function proposeBg(dataUrl){
     var prev = null; try{ prev = localStorage.getItem('kspasemLastBgProp'); }catch(e){}
@@ -2348,7 +2383,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     writeMedia(pid, dataUrl).then(function(n){
       try{ localStorage.setItem('kspasemLastSongProp', JSON.stringify({ pid: pid, parts: n })); }catch(e){}
       return sendProposal(pid, { kind: 'song', name: name, parts: n }, title, body);
-    }).catch(function(){});
+    }).catch(syncErr);
   }
   function proposeName(v){
     sendProposal('name', { kind: 'name', value: v }, '✏️ Զույգդ փոխել է զինվորի անունը', '«' + v + '»։ Ուզու՞մ ես դու էլ փոխել։');
@@ -2382,6 +2417,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       addNotification('proposal', text, title, p.createdAt, { pid: pid, kind: p.kind, thumb: thumb || '', status: (p.kind === 'song' && !p.parts) ? 'info' : 'pending' });
       showMilestoneToast(title);
       refreshOpenNotifList();
+      maybeOpenNotifs();
     }
     if(thumbSrc) makeThumb(thumbSrc, add); else add('');
   }
@@ -2580,6 +2616,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         showMilestoneToast('💌 Կապակցվելու նոր հայտ ունես');
       }
       refreshOpenNotifList();
+      maybeOpenNotifs();
     }, function(err){
       console.error('link request listener error', err);
       coupleIncomingUnsub = null;
@@ -3443,6 +3480,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     var item = { type: type, text: text, title: title || '', date: dateIso || new Date().toISOString(), read: false };
     if(extra) for(var k in extra) item[k] = extra[k];
     arr.unshift(item);
+    if(type === 'linkRequest' || type === 'proposal' || type === 'premium') systemNotify(title || 'Կսպասեմ', text, 'kspasem-' + type);
     arr.sort(function(a, b){ return new Date(b.date) - new Date(a.date); });
     saveNotifications(arr);
     updateNotifDot();
@@ -3983,6 +4021,14 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     });
   }
 
+  // Զույգի/կապակցման ծանուցումները հեռախոսի էկրանին՝ ինչպես «Բարի լույս»-ը
+  window.__kspSystemNotify = function(title, text, tag){
+    var LN = getLN();
+    if(LN){
+      LN.schedule({ notifications: [{ id: 300000 + Math.floor(Math.random() * 90000), title: title, body: text, largeBody: text,
+        channelId: CH_PUSH, smallIcon: NOTIF_ICON, iconColor: '#7fb069', autoCancel: true }] }).catch(noop);
+    } else webNotify(title, text, tag);
+  };
   function webNotify(title, text, tag){
     try{
       if(!(window.Notification && Notification.permission === 'granted')) return;
