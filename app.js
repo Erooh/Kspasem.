@@ -2129,9 +2129,20 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
     var notesUnsub = db.collection('couples').doc(coupleId).collection('notes').orderBy('date','desc').limit(30)
       .onSnapshot(function(snap){
+        // Արդեն տեսած գրառումների ցանկ՝ որ ապպը բացելիս հին գրառումների համար նորից ծանուցում չերևա
+        var seenNotes = null, firstRun = false;
+        try{
+          var raw = localStorage.getItem('kspasemSeenNotes');
+          if(raw === null){ firstRun = true; seenNotes = []; } else seenNotes = JSON.parse(raw) || [];
+        }catch(err){ seenNotes = []; }
+        function markSeen(id){
+          if(seenNotes.indexOf(id) === -1) seenNotes.push(id);
+        }
         snap.docChanges().forEach(function(change){
           if(change.type !== 'added') return;
           var n = change.doc.data();
+          var alreadySeen = firstRun || seenNotes.indexOf(change.doc.id) !== -1;
+          markSeen(change.doc.id);
           if(n.fromCode === getDeviceCode()) return; // սեփական գրառումը արդեն IndexedDB-ում է
           if(!memDB) return;
           var blob = n.photoData ? dataUrlToBlob(n.photoData) : null;
@@ -2150,8 +2161,9 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           try{ localStorage.setItem('kspasemMemCounts', JSON.stringify(counts)); }catch(err){}
           var countEl = document.getElementById(memCountIds[t]);
           if(countEl) countEl.textContent = counts[t];
-          coupleToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : '💌 Նոր գրառում զույգիցդ');
+          if(!alreadySeen) coupleToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : '💌 Նոր գրառում զույգիցդ');
         });
+        try{ localStorage.setItem('kspasemSeenNotes', JSON.stringify(seenNotes.slice(-200))); }catch(err){}
       });
     var cutoff0 = null; try{ cutoff0 = localStorage.getItem('kspasemCoupleConnectedAt'); }catch(e){}
     var propUnsub = db.collection('couples').doc(coupleId).collection('proposals').onSnapshot(function(snap){
@@ -2537,7 +2549,8 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function openImageViewer(src){
     var v = document.createElement('div');
     v.style.cssText = 'position:fixed; inset:0; z-index:400; background:rgba(0,0,0,0.92); display:flex; align-items:center; justify-content:center;';
-    v.innerHTML = '<img style="max-width:100%; max-height:100%; object-fit:contain;">';
+    v.innerHTML = '<img style="max-width:100%; max-height:100%; object-fit:contain;">' +
+      '<span class="img-viewer-close" style="position:absolute; top:calc(16px + env(safe-area-inset-top, 0px)); right:20px; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.16); color:#fff; font-size:16px; cursor:pointer; z-index:2;">✕</span>';
     v.firstChild.src = src;
     v.addEventListener('click', function(){ v.remove(); });
     document.body.appendChild(v);
