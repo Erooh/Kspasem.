@@ -2144,31 +2144,34 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           if(change.type !== 'added') return;
           var n = change.doc.data();
           var alreadySeen = firstRun || seenNotes.indexOf(change.doc.id) !== -1;
+          if(alreadySeen){ markSeen(change.doc.id); return; } // արդեն մշակված գրառում՝ ապպը նորից բացելիս չենք կրկնում
+          if(n.fromCode === getDeviceCode()){ markSeen(change.doc.id); return; } // սեփական գրառումը արդեն IndexedDB-ում է
+          if(!memDB) return; // բազան դեռ պատրաստ չէ՝ չենք նշում որպես տեսած, որ հաջորդ անգամ ավելանա
           markSeen(change.doc.id);
-          if(alreadySeen) return; // արդեն մշակված գրառում՝ ապպը նորից բացելիս չենք կրկնում
-          if(n.fromCode === getDeviceCode()) return; // սեփական գրառումը արդեն IndexedDB-ում է
-          if((n.memType || 'letter') === 'photo') return; // նկարները հիշողության սրվակում ավտոմատ չեն ավելանում՝ միայն օգտատերն է ավելացնում
-          if(!memDB) return;
-          var blob = n.photoData ? dataUrlToBlob(n.photoData) : null;
-          var tx = memDB.transaction('entries', 'readwrite');
-          tx.objectStore('entries').add({
-            type: n.memType || 'letter',
-            caption: n.caption || '',
-            text: n.text || '',
-            blob: blob,
-            date: n.date || new Date().toISOString()
-          });
+          var t = n.memType || 'letter';
+          // Նկարը/ձայնը պահում ենք dataURL-ով՝ ինչպես տեղական հիշողություններում
+          var stored = (t === 'photo' || t === 'voice') ? (n.photoData || null) : null;
+          if((t === 'photo' || t === 'voice') && !stored) return;
+          try{
+            var tx = memDB.transaction('entries', 'readwrite');
+            tx.objectStore('entries').add({
+              type: t,
+              caption: n.caption || '',
+              text: n.text || '',
+              blob: stored,
+              date: n.date || new Date().toISOString()
+            });
+          }catch(err){ return; }
           var counts = {};
           try{ counts = JSON.parse(localStorage.getItem('kspasemMemCounts') || '{}'); }catch(err){}
-          var t = n.memType || 'letter';
           counts[t] = (counts[t] || 0) + 1;
           try{ localStorage.setItem('kspasemMemCounts', JSON.stringify(counts)); }catch(err){}
           var countEl = document.getElementById(memCountIds[t]);
           if(countEl) countEl.textContent = counts[t];
-          if(!alreadySeen) coupleToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : '💌 Նոր գրառում զույգիցդ');
+          coupleToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : (t === 'voice' ? '🎙️ Նոր ձայնագրություն զույգիցդ' : '💌 Նոր գրառում զույգիցդ'));
         });
         try{ localStorage.setItem('kspasemSeenNotes', JSON.stringify(seenNotes.slice(-200))); }catch(err){}
-      });
+      }, syncErr);
     var cutoff0 = null; try{ cutoff0 = localStorage.getItem('kspasemCoupleConnectedAt'); }catch(e){}
     var propUnsub = db.collection('couples').doc(coupleId).collection('proposals').onSnapshot(function(snap){
       snap.docChanges().forEach(function(ch){
@@ -3156,6 +3159,14 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
                 showMilestoneToast('Նկարը շատ մեծ է, զույգիդ չուղարկվեց');
               }
             });
+          } else if(memSelectedType === 'voice' && typeof storedBlobOrDataUrl === 'string'){
+            if(storedBlobOrDataUrl.length <= 700000){
+              pushCoupleNote('voice', record.caption, null, storedBlobOrDataUrl);
+            } else {
+              showMilestoneToast('Ձայնագրությունը շատ մեծ է, զույգիդ չուղարկվեց');
+            }
+          } else if(memSelectedType === 'video'){
+            showMilestoneToast('Տեսանյութերը դեռ չեն ուղարկվում զույգիդ (շատ մեծ են)');
           }
         }
 
