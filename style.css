@@ -3768,15 +3768,14 @@
   #notifModal #notifTitle{ font-size:20px !important; }
   /* պատկերակի տակ կլոր ֆոն՝ ինչպես ✕ կոճակի մոտ */
   #notifModal #notifList > div > div:first-child{ background:rgba(255,255,255,0.14) !important; border-radius:50% !important; }
-  /* բացում/փակում՝ պատուհանը ընդլայնվում է վերևի աջ անկյունից (զանգի տեղից) */
-  #notifModal.reset-modal{ opacity:1 !important; transform:none; clip-path:circle(0% at 90% 9%); -webkit-clip-path:circle(0% at 90% 9%); transition:clip-path .5s cubic-bezier(.4,0,.2,1), -webkit-clip-path .5s cubic-bezier(.4,0,.2,1), visibility 0s linear .5s !important; }
-  #notifModal.reset-modal.active{ transform:none; clip-path:circle(150% at 90% 9%); -webkit-clip-path:circle(150% at 90% 9%); transition:clip-path .5s cubic-bezier(.4,0,.2,1), -webkit-clip-path .5s cubic-bezier(.4,0,.2,1), visibility 0s !important; }
+  #notifModal.reset-modal, #notifModal.reset-modal.active{ transform:none !important; }
   /* նվագարկման կոճակը՝ ծանուցման վերևի աջ անկյունում */
   #notifModal #notifList > div{ position:relative; }
-  #notifModal #notifList .np-play{ position:absolute !important; top:14px; right:58px; margin:0 !important; }
+  #notifModal #notifList .np-play{ position:absolute !important; top:10px; right:6px; width:40px !important; height:40px !important; margin:0 !important; padding:0 !important; }
+  #notifModal #notifList .np-play svg{ width:18px !important; height:18px !important; margin:0 !important; display:block; }
+  #notifModal #notifList .np-play .np-spin{ width:16px !important; height:16px !important; margin:0 !important; }
   #notifModal #notifList div:has(> .np-play){ margin:0 !important; }
-  #notifModal #notifList > div > div:nth-child(2):has(.np-play){ padding-right:92px; }
-  #notifModal .reset-modal-card, #notifModal.active .reset-modal-card{ transform:none !important; opacity:1 !important; transition:none !important; }
+  #notifModal #notifList > div > div:nth-child(2):has(.np-play){ padding-right:52px; }
   /* վերնագիրը և ✕-ը սահում են ցանկի հետ միասին */
   #notifModal .reset-modal-card{ display:block !important; overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
   #notifModal #notifList{ overflow:visible !important; flex:none !important; display:flex !important; }
