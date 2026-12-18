@@ -2023,40 +2023,6 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       setTimeout(function(){ toastBusy = false; runToastQueue(); }, 3500);
     });
   }
-
-  // Հավելվածի ներսում վերևից իջնող ծանուցում («Դու նոր ծանուցում ունես»)։ Նույն կերպ՝
-  // հերթով ու միայն գլխավոր էկրանը բացվելուց հետո. սեղմելիս բացվում է ծանուցումների ցանկը
-  var bannerQueue = [], bannerBusy = false;
-  function showNotifBanner(title, text){
-    if(bannerQueue.length >= 3) bannerQueue = [{ title: '🔔 Նոր ծանուցումներ', text: 'Սեղմիր՝ բոլորը տեսնելու համար։' }];
-    else bannerQueue.push({ title: title, text: text });
-    runBannerQueue();
-  }
-  function runBannerQueue(){
-    if(bannerBusy || !bannerQueue.length) return;
-    bannerBusy = true;
-    whenHomeReady(function(){
-      var b = document.getElementById('notifBanner'), it = bannerQueue.shift();
-      if(!b || !it){ bannerBusy = false; return; }
-      b.innerHTML = '<div class="nb-title"></div><div class="nb-text"></div>';
-      b.firstChild.textContent = it.title || 'Կսպասեմ';
-      b.lastChild.textContent = it.text || '';
-      b.classList.add('show');
-      var closed = false;
-      function close(){
-        if(closed) return; closed = true;
-        b.classList.remove('show');
-        setTimeout(function(){ bannerBusy = false; runBannerQueue(); }, 450);
-      }
-      b.onclick = function(){
-        close();
-        renderNotifList();
-        notifModal.classList.add('active');
-        var arr = getNotifications(); arr.forEach(function(n){ n.read = true; }); saveNotifications(arr); updateNotifDot();
-      };
-      setTimeout(close, 5200);
-    });
-  }
   function systemNotify(title, text, tag){
     whenHomeReady(function(){ try{ window.__kspSystemNotify && window.__kspSystemNotify(title, text, tag); }catch(e){} });
   }
@@ -2500,6 +2466,22 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   }
 
   var previewAudio = null;
+  var PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.8l10.4-6.8c.6-.4.6-1.3 0-1.7L9.6 4.4C8.9 3.9 8 4.4 8 5.2z"/></svg>';
+  var PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.2" y="5" width="4.1" height="14" rx="1.4"/><rect x="13.7" y="5" width="4.1" height="14" rx="1.4"/></svg>';
+  function setPlayState(btn, st){
+    if(!btn) return;
+    btn.classList.toggle('playing', st === 'pause');
+    btn.classList.toggle('loading', st === 'loading');
+    btn.innerHTML = st === 'pause' ? PAUSE_SVG : (st === 'loading' ? '<span class="np-spin"></span>' : PLAY_SVG);
+  }
+  // Կանգնեցնում է նախադիտվող երգը և վերսկսում հիմնական երգը, եթե այն նվագում էր
+  function stopPreview(){
+    if(!previewAudio) return;
+    var a = previewAudio; previewAudio = null;
+    try{ a.pause(); }catch(e){}
+    setPlayState(a.__btn, 'play');
+    if(a.__resume){ try{ bgMusic.play().catch(function(){}); }catch(e){} }
+  }
   function openImageViewer(src){
     var v = document.createElement('div');
     v.style.cssText = 'position:fixed; inset:0; z-index:400; background:rgba(0,0,0,0.92); display:flex; align-items:center; justify-content:center;';
@@ -2511,17 +2493,20 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function previewProposal(n, btn){
     var ref = coupleRef(); if(!ref) return;
     if(n.kind === 'song'){
-      if(previewAudio && !previewAudio.paused){ previewAudio.pause(); btn.textContent = '▶'; return; }
+      if(previewAudio && previewAudio.__btn === btn && !previewAudio.paused){ stopPreview(); return; }
+      stopPreview();
+      setPlayState(btn, 'loading');
       ref.collection('proposals').doc(n.pid).get().then(function(doc){
-        if(!doc.exists || !doc.data().parts) return coupleToast('Երգը հասանելի չէ');
-        btn.textContent = '…';
+        if(!doc.exists || !doc.data().parts){ setPlayState(btn, 'play'); return coupleToast('Երգը հասանելի չէ'); }
         return readMedia(n.pid, doc.data().parts).then(function(s){
-          if(previewAudio) previewAudio.pause();
-          previewAudio = new Audio(s); previewAudio.play().catch(function(){});
-          previewAudio.onended = function(){ btn.textContent = '▶'; };
-          btn.textContent = '❚❚';
+          stopPreview();
+          var wasBg = !bgMusic.paused;
+          if(wasBg) bgMusic.pause();
+          previewAudio = new Audio(s); previewAudio.__btn = btn; previewAudio.__resume = wasBg;
+          previewAudio.onended = function(){ stopPreview(); };
+          previewAudio.play().then(function(){ setPlayState(btn, 'pause'); }).catch(function(){ stopPreview(); });
         });
-      }).catch(function(){ btn.textContent = '▶'; coupleToast('Չհաջողվեց բացել'); });
+      }).catch(function(){ setPlayState(btn, 'play'); showMilestoneToast('Չհաջողվեց բացել'); });
       return;
     }
     ref.collection('proposals').doc(n.pid).get().then(function(doc){
@@ -3548,9 +3533,6 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     if(extra) for(var k in extra) item[k] = extra[k];
     arr.unshift(item);
     if(type === 'linkRequest' || type === 'proposal' || type === 'premium') systemNotify(title || 'Կսպասեմ', text, 'kspasem-' + type);
-    // Կապակցման նամակը և զույգի առաջարկները ինքնուրույն բացում են ծանուցումների ցանկը (maybeOpenNotifs),
-    // մնացածի համար (բարի լույս/գիշեր, մեդալ, տոն, ադմին, կապակցման արդյունք)՝ վերևից իջնող ծանուցում
-    if(type !== 'linkRequest' && type !== 'proposal') showNotifBanner(title || 'Կսպասեմ', text);
     arr.sort(function(a, b){ return new Date(b.date) - new Date(a.date); });
     saveNotifications(arr);
     updateNotifDot();
@@ -3586,18 +3568,22 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         '</div>';
       // Առաջարկ զույգից. նկար/երգ ձախ կողմում (սեղմելիս բացվում է), կոճակներ՝ ներքևում
       if(n.type === 'proposal'){
-        if(n.kind === 'song' || n.thumb){
-          var tb = document.createElement(n.kind === 'song' ? 'button' : 'div');
-          if(n.kind === 'song'){
-            tb.type = 'button'; tb.textContent = '▶';
-            tb.style.cssText = 'width:56px; height:56px; flex-shrink:0; border-radius:12px; border:1px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.1); color:#fff; font-size:18px; cursor:pointer;';
-          } else {
-            tb.style.cssText = 'width:56px; height:56px; flex-shrink:0; border-radius:12px; cursor:pointer; background:url("' + n.thumb + '") center/cover; border:1px solid rgba(255,255,255,0.3);';
-          }
+        if(n.kind !== 'song' && n.thumb){
+          var tb = document.createElement('div');
+          tb.style.cssText = 'width:56px; height:56px; flex-shrink:0; border-radius:12px; cursor:pointer; background:url("' + n.thumb + '") center/cover; border:1px solid rgba(255,255,255,0.3);';
           tb.addEventListener('click', function(){ previewProposal(n, tb); });
           row.appendChild(tb);
         }
         var box = row.children[1];
+        if(n.kind === 'song' && n.status !== 'info'){
+          var pw = document.createElement('div');
+          pw.style.cssText = 'display:flex; justify-content:center; margin:12px 0 4px;';
+          var pb = document.createElement('button');
+          pb.type = 'button'; pb.className = 'np-play';
+          setPlayState(pb, 'play');
+          pb.addEventListener('click', function(){ previewProposal(n, pb); });
+          pw.appendChild(pb); box.appendChild(pw);
+        }
         if(n.status === 'pending'){
           var act = document.createElement('div');
           act.style.cssText = 'display:flex; gap:8px; margin-top:8px;';
@@ -3608,6 +3594,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
             b.addEventListener('click', function(){
               if(!a[2]){ setNotifStatus(n.pid, n.date, 'declined'); renderNotifList(); return; }
               b.disabled = true; b.textContent = '…';
+              stopPreview();
               applyProposalDoc(n, function(ok){
                 if(ok){ setNotifStatus(n.pid, n.date, 'accepted'); showMilestoneToast('✅ Փոխվեց'); }
                 renderNotifList();
@@ -3660,6 +3647,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   memInfoModal.addEventListener('click', function(e){ if(e.target === memInfoModal) memInfoModal.classList.remove('active'); });
 
   notifCloseBtn.addEventListener('click', function(){
+    stopPreview();
     notifModal.classList.remove('active');
   });
   updateNotifDot();
