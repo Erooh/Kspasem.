@@ -2144,6 +2144,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           var alreadySeen = firstRun || seenNotes.indexOf(change.doc.id) !== -1;
           markSeen(change.doc.id);
           if(n.fromCode === getDeviceCode()) return; // սեփական գրառումը արդեն IndexedDB-ում է
+          if((n.memType || 'letter') === 'photo') return; // նկարները հիշողության սրվակում ավտոմատ չեն ավելանում՝ միայն օգտատերն է ավելացնում
           if(!memDB) return;
           var blob = n.photoData ? dataUrlToBlob(n.photoData) : null;
           var tx = memDB.transaction('entries', 'readwrite');
