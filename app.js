@@ -3621,7 +3621,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     }
     arr.forEach(function(n){
       var row = document.createElement('div');
-      row.style.cssText = 'display:flex; gap:14px; align-items:flex-start; background:#fff; border-radius:18px; padding:14px; box-shadow:0 1px 3px rgba(15,23,42,0.07);';
+      row.style.cssText = 'display:flex; gap:14px; align-items:flex-start; background:#f4f6f9; border:1px solid rgba(15,23,42,0.07); border-radius:18px; padding:14px;';
       var d = new Date(n.date);
       var titleHtml = n.title ? '<div style="color:#1e293b; font-size:15px; font-weight:800; line-height:1.35; margin-bottom:2px;">' + escapeNotifHtml(n.title) + '</div>' : '';
       row.innerHTML =
