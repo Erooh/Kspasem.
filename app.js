@@ -2005,6 +2005,58 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     return !!(dk && dk.classList.contains('visible'));
   }
   function whenHomeReady(cb){ (function w(){ if(homeReady()) cb(); else setTimeout(w, 600); })(); }
+
+  // Couple Sync-ի բոլոր կարճ հաղորդագրությունները (toast) ցույց են տրվում միայն այն ժամանակ,
+  // երբ գլխավոր էկրանը արդեն բացվել է (ոչ splash-ի, PIN-ի կամ onboarding-ի վրա),
+  // ու հերթով՝ իրար վրա չընկնելու համար
+  var toastQueue = [], toastBusy = false;
+  function coupleToast(text){
+    if(toastQueue.indexOf(text) === -1) toastQueue.push(text);
+    runToastQueue();
+  }
+  function runToastQueue(){
+    if(toastBusy || !toastQueue.length) return;
+    toastBusy = true;
+    whenHomeReady(function(){
+      var t = toastQueue.shift();
+      if(t) showMilestoneToast(t);
+      setTimeout(function(){ toastBusy = false; runToastQueue(); }, 3500);
+    });
+  }
+
+  // Հավելվածի ներսում վերևից իջնող ծանուցում («Դու նոր ծանուցում ունես»)։ Նույն կերպ՝
+  // հերթով ու միայն գլխավոր էկրանը բացվելուց հետո. սեղմելիս բացվում է ծանուցումների ցանկը
+  var bannerQueue = [], bannerBusy = false;
+  function showNotifBanner(title, text){
+    if(bannerQueue.length >= 3) bannerQueue = [{ title: '🔔 Նոր ծանուցումներ', text: 'Սեղմիր՝ բոլորը տեսնելու համար։' }];
+    else bannerQueue.push({ title: title, text: text });
+    runBannerQueue();
+  }
+  function runBannerQueue(){
+    if(bannerBusy || !bannerQueue.length) return;
+    bannerBusy = true;
+    whenHomeReady(function(){
+      var b = document.getElementById('notifBanner'), it = bannerQueue.shift();
+      if(!b || !it){ bannerBusy = false; return; }
+      b.innerHTML = '<div class="nb-title"></div><div class="nb-text"></div>';
+      b.firstChild.textContent = it.title || 'Կսպասեմ';
+      b.lastChild.textContent = it.text || '';
+      b.classList.add('show');
+      var closed = false;
+      function close(){
+        if(closed) return; closed = true;
+        b.classList.remove('show');
+        setTimeout(function(){ bannerBusy = false; runBannerQueue(); }, 450);
+      }
+      b.onclick = function(){
+        close();
+        renderNotifList();
+        notifModal.classList.add('active');
+        var arr = getNotifications(); arr.forEach(function(n){ n.read = true; }); saveNotifications(arr); updateNotifDot();
+      };
+      setTimeout(close, 5200);
+    });
+  }
   function systemNotify(title, text, tag){
     whenHomeReady(function(){ try{ window.__kspSystemNotify && window.__kspSystemNotify(title, text, tag); }catch(e){} });
   }
@@ -2099,7 +2151,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         updateCoupleSyncUI();
         watchIncomingRequests();
         addNotification('premium', data.disconnectedBy + ' կոդով օգտատերը չեղարկել է կապակցումը։', 'Կապակցումը չեղարկվեց', data.disconnectedAt);
-        showMilestoneToast('Զույգդ անջատեց Couple Sync-ը');
+        coupleToast('Զույգդ անջատեց Couple Sync-ը');
         return;
       }
 
@@ -2139,7 +2191,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           try{ localStorage.setItem('kspasemMemCounts', JSON.stringify(counts)); }catch(err){}
           var countEl = document.getElementById(memCountIds[t]);
           if(countEl) countEl.textContent = counts[t];
-          showMilestoneToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : '💌 Նոր գրառում զույգիցդ');
+          coupleToast(t === 'photo' ? '📷 Նոր նկար զույգիցդ' : '💌 Նոր գրառում զույգիցդ');
         });
       });
     var cutoff0 = null; try{ cutoff0 = localStorage.getItem('kspasemCoupleConnectedAt'); }catch(e){}
@@ -2215,10 +2267,14 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
   /* ===== Couple Sync՝ ամբողջական համաժամացում ===== */
   var CHUNK = 600000, SONG_MAX = 9000000;
+  var lastSyncErrAt = 0;
   function syncErr(e){
     var m = (e && (e.code || e.message)) || 'սխալ';
-    showMilestoneToast('⚠️ Համաժամացման սխալ՝ ' + m);
     try{ console.error('sync error', e); }catch(x){}
+    // Նույն սխալը մի քանի հարցումից միանգամից չենք կրկնում
+    if(Date.now() - lastSyncErrAt < 20000) return;
+    lastSyncErrAt = Date.now();
+    coupleToast('⚠️ Համաժամացման սխալ՝ ' + m);
   }
   function coupleRef(){ var id = getCoupleId(); return (db && id) ? db.collection('couples').doc(id) : null; }
 
@@ -2335,7 +2391,8 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       });
     }));
     Promise.all(jobs.map(function(p){ return p.catch(syncErr); })).then(function(){
-      return ref.set({ startDate: base.startDate, returnDate: base.returnDate, updatedAt: base.createdAt, updatedBy: getDeviceCode(), base: base }, { merge: true });
+      return ref.set({ startDate: base.startDate, returnDate: base.returnDate, updatedAt: base.createdAt, updatedBy: getDeviceCode(), base: base }, { merge: true })
+        .then(function(){ coupleToast('✅ Տվյալները ուղարկվեցին զույգիդ'); });
     }).catch(syncErr);
   }
   function applyBase(base){
@@ -2353,7 +2410,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     if(base.song) jobs.push(readMedia(base.song.key, base.song.parts).then(function(s){ applySong(s, base.song.name); }));
     Promise.all(jobs.map(function(p){ return p.catch(function(){}); })).then(function(){
       addNotification('premium', 'Զույգիդ տվյալները (նկար, երգ, օրեր, հատուկ օրեր) համաժամացվեցին քո հեռախոսի հետ։', '💞 Համաժամացում');
-      showMilestoneToast('💞 Տվյալները համաժամացվեցին');
+      coupleToast('💞 Տվյալները համաժամացվեցին');
     });
   }
 
@@ -2415,7 +2472,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     } else return;
     function add(thumb){
       addNotification('proposal', text, title, p.createdAt, { pid: pid, kind: p.kind, thumb: thumb || '', status: (p.kind === 'song' && !p.parts) ? 'info' : 'pending' });
-      showMilestoneToast(title);
+      coupleToast(title);
       refreshOpenNotifList();
       maybeOpenNotifs();
     }
@@ -2430,7 +2487,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function applyProposalDoc(n, done){
     var ref = coupleRef(); if(!ref) return done(false);
     ref.collection('proposals').doc(n.pid).get().then(function(doc){
-      if(!doc.exists){ showMilestoneToast('Առաջարկը այլևս հասանելի չէ'); return done(false); }
+      if(!doc.exists){ coupleToast('Առաջարկը այլևս հասանելի չէ'); return done(false); }
       var p = doc.data();
       if(p.kind === 'bg') applyBg(p.dataUrl);
       else if(p.kind === 'name') applyName(p.value);
@@ -2439,7 +2496,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         return readMedia(n.pid, p.parts).then(function(s){ applySong(s, p.name); done(true); });
       }
       done(true);
-    }).catch(function(){ showMilestoneToast('Չհաջողվեց, փորձիր նորից'); done(false); });
+    }).catch(function(){ coupleToast('Չհաջողվեց, փորձիր նորից'); done(false); });
   }
 
   var previewAudio = null;
@@ -2456,7 +2513,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     if(n.kind === 'song'){
       if(previewAudio && !previewAudio.paused){ previewAudio.pause(); btn.textContent = '▶'; return; }
       ref.collection('proposals').doc(n.pid).get().then(function(doc){
-        if(!doc.exists || !doc.data().parts) return showMilestoneToast('Երգը հասանելի չէ');
+        if(!doc.exists || !doc.data().parts) return coupleToast('Երգը հասանելի չէ');
         btn.textContent = '…';
         return readMedia(n.pid, doc.data().parts).then(function(s){
           if(previewAudio) previewAudio.pause();
@@ -2464,7 +2521,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           previewAudio.onended = function(){ btn.textContent = '▶'; };
           btn.textContent = '❚❚';
         });
-      }).catch(function(){ btn.textContent = '▶'; showMilestoneToast('Չհաջողվեց բացել'); });
+      }).catch(function(){ btn.textContent = '▶'; coupleToast('Չհաջողվեց բացել'); });
       return;
     }
     ref.collection('proposals').doc(n.pid).get().then(function(doc){
@@ -2556,7 +2613,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         }
         startCoupleListener();
         updatePremiumUI();
-        showMilestoneToast('💞 Կապակցված ես');
+        coupleToast('💞 Կապակցված ես');
       });
     }
   }
@@ -2575,7 +2632,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         setPendingTarget('');
         if(couplePendingUnsub){ couplePendingUnsub(); couplePendingUnsub = null; }
         updateCoupleSyncUI();
-        showMilestoneToast('Հայտը մերժվեց');
+        coupleToast('Հայտը մերժվեց');
       }
     });
   }
@@ -2596,7 +2653,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           if(d.cancelledAt !== told){
             try{ localStorage.setItem('kspasemLastLinkCancelSeen', d.cancelledAt); }catch(err){}
             addNotification('premium', d.fromCode + ' կոդով օգտատերը չեղարկել է կապակցման հայտը։', 'Հայտը չեղարկվեց', d.cancelledAt);
-            showMilestoneToast('Կապակցման հայտը չեղարկվեց');
+            coupleToast('Կապակցման հայտը չեղարկվեց');
           }
         }
         refreshOpenNotifList();
@@ -2613,7 +2670,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       if(data.date !== seen){
         try{ localStorage.setItem('kspasemLastLinkRequestSeen', data.date); }catch(err){}
         addNotification('linkRequest', data.fromCode + ' կոդով օգտատերը ուզում է կապակցվել քեզ հետ։', '💌 Կապակցման նամակ', data.date);
-        showMilestoneToast('💌 Կապակցվելու նոր հայտ ունես');
+        coupleToast('💌 Կապակցվելու նոր հայտ ունես');
       }
       refreshOpenNotifList();
       maybeOpenNotifs();
@@ -2626,16 +2683,16 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   if(coupleLinkBtn){
     coupleLinkBtn.addEventListener('click', function(){
       if(!isPremium()){
-        showMilestoneToast('🔒 Couple Sync-ը հասանելի է միայն Պրեմիում օգտատերերին');
+        coupleToast('🔒 Couple Sync-ը հասանելի է միայն Պրեմիում օգտատերերին');
         return;
       }
       var code = (couplePartnerCodeInput.value || '').trim().toUpperCase();
       if(!code){ return; }
       if(code === getDeviceCode()){
-        showMilestoneToast('Չես կարող կապակցվել քո սեփական կոդով');
+        coupleToast('Չես կարող կապակցվել քո սեփական կոդով');
         return;
       }
-      if(!db){ showMilestoneToast('Կապ չկա սերվերի հետ'); return; }
+      if(!db){ coupleToast('Կապ չկա սերվերի հետ'); return; }
       db.collection('linkRequests').doc(code).set({
         fromCode: getDeviceCode(),
         status: 'pending',
@@ -2644,9 +2701,9 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         setPendingTarget(code);
         updateCoupleSyncUI();
         watchPendingRequest(code);
-        showMilestoneToast('Հայտն ուղարկվեց');
+        coupleToast('Հայտն ուղարկվեց');
       }).catch(function(){
-        showMilestoneToast('Չհաջողվեց ուղարկել, փորձիր նորից');
+        coupleToast('Չհաջողվեց ուղարկել, փորձիր նորից');
       });
     });
   }
@@ -2673,7 +2730,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       var fromCode = coupleIncomingFrom ? coupleIncomingFrom.textContent : '';
       if(!fromCode || !db) return;
       if(!isPremium()){
-        showMilestoneToast('🔒 Հաստատելու համար անհրաժեշտ է Պրեմիում');
+        coupleToast('🔒 Հաստատելու համար անհրաժեշտ է Պրեմիում');
         return;
       }
       db.collection('linkRequests').doc(getDeviceCode()).set({ status: 'accepted' }, { merge: true }).then(function(){
@@ -2697,6 +2754,16 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     coupleUnlinkBtn.addEventListener('click', function(){
       var modal = document.getElementById('coupleUnlinkModal');
       if(modal) modal.classList.add('active');
+    });
+  }
+
+  var coupleResyncBtn = document.getElementById('coupleResyncBtn');
+  if(coupleResyncBtn){
+    coupleResyncBtn.addEventListener('click', function(){
+      if(!getPartnerCode() || !isPremium()) return;
+      if(!window.confirm('Քո տվյալները (գլխավոր նկար, երգ, օրեր, հատուկ օրեր, անուն) կուղարկվեն զույգիդ և կփոխարինեն նրա տվյալները։ Շարունակե՞լ։')) return;
+      pushBase();
+      coupleToast('💞 Տվյալները ուղարկվում են զույգիդ…');
     });
   }
 
@@ -2728,7 +2795,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       updatePremiumUI();
       updateCoupleSyncUI();
       watchIncomingRequests();
-      showMilestoneToast('Couple Sync-ը անջատված է');
+      coupleToast('Couple Sync-ը անջատված է');
     });
   }
 
@@ -3481,6 +3548,9 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     if(extra) for(var k in extra) item[k] = extra[k];
     arr.unshift(item);
     if(type === 'linkRequest' || type === 'proposal' || type === 'premium') systemNotify(title || 'Կսպասեմ', text, 'kspasem-' + type);
+    // Կապակցման նամակը և զույգի առաջարկները ինքնուրույն բացում են ծանուցումների ցանկը (maybeOpenNotifs),
+    // մնացածի համար (բարի լույս/գիշեր, մեդալ, տոն, ադմին, կապակցման արդյունք)՝ վերևից իջնող ծանուցում
+    if(type !== 'linkRequest' && type !== 'proposal') showNotifBanner(title || 'Կսպասեմ', text);
     arr.sort(function(a, b){ return new Date(b.date) - new Date(a.date); });
     saveNotifications(arr);
     updateNotifDot();
