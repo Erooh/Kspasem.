@@ -1181,7 +1181,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     saveSpecialDays(all, function(ok){
       if(!ok) alert('Չհաջողվեց պահպանել։ Փորձիր ավելի փոքր նկար։');
     });
-    if(getPartnerCode() && isPremium()) proposeSpecial(activeDayKey, all[activeDayKey]);
+    if(getPartnerCode() && coupleOk()) proposeSpecial(activeDayKey, all[activeDayKey]);
     refreshCalendarMarks();
     closeDaySheet();
   });
@@ -1190,7 +1190,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     var all = getSpecialDays();
     delete all[activeDayKey];
     saveSpecialDays(all);
-    if(getPartnerCode() && isPremium()) proposeSpecial(activeDayKey, null);
+    if(getPartnerCode() && coupleOk()) proposeSpecial(activeDayKey, null);
     refreshCalendarMarks();
     closeDaySheet();
   });
@@ -1369,7 +1369,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     }catch(err){}
     bumpNameChangeCount();
     updateNameHint();
-    if(getPartnerCode() && isPremium()) proposeName(v);
+    if(getPartnerCode() && coupleOk()) proposeName(v);
   }
   tsNameInput.addEventListener('focus', function(){
     if(!isPremium() && getNameChangeCount() >= 1){
@@ -1539,7 +1539,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     }
     // Couple Sync. — եթե կապակցված ենք, ֆոնի փոփոխությունը որպես
     // առաջարկ ենք ուղարկում զույգին, որ ինքն էլ որոշի՝ ընդունել թե ոչ
-    if(typeof getPartnerCode === 'function' && getPartnerCode() && isPremium()){
+    if(typeof getPartnerCode === 'function' && getPartnerCode() && coupleOk()){
       var b = dataUrlToBlob(dataUrl);
       if(b) compressImageFile(b, function(compressedDataUrl){
         if(compressedDataUrl && typeof proposeBg === 'function') proposeBg(compressedDataUrl);
@@ -1609,7 +1609,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       // Couple Sync. — ինքը երգի ֆայլը (audio) currently հնարավոր չէ
       // սինքրոնացնել առանց Firebase Storage-ի, ուստի զույգին միայն
       // ծանուցում ենք ուղարկում, թե ինչ երգ դրվեց
-      if(typeof getPartnerCode === 'function' && getPartnerCode() && isPremium() && typeof proposeSong === 'function'){
+      if(typeof getPartnerCode === 'function' && getPartnerCode() && coupleOk() && typeof proposeSong === 'function'){
         proposeSong(dataUrl, file.name);
       }
     };
@@ -1750,6 +1750,11 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   }
 
   // Effective ստատուսը՝ իրական օգտագործման համար ամբողջ app-ում
+  // Couple Sync-ը հասանելի է, եթե զույգերից գոնե մեկը Պրեմիում է (կապակցվելիս դա գրանցվում է տեղում)
+  function coupleOk(){
+    if(isPremium()) return true;
+    try{ return localStorage.getItem('kspasemCouplePremium') === '1'; }catch(err){ return false; }
+  }
   function isPremium(){
     if(!isPremiumGranted()) return false;
     var expiry = getPremiumExpiry();
@@ -2028,21 +2033,8 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   }
   // Ապպը բացվելիս (գլխավոր էկրանից հետո) ցույց ենք տալիս դեռ չպատասխանված նամակները
   var lastAutoOpenKey = '';
-  function maybeOpenNotifs(){
-    whenHomeReady(function(){
-      var ids = getNotifications().filter(function(n){
-        return (n.type === 'proposal' && n.status === 'pending') ||
-          (n.type === 'linkRequest' && coupleRequest && coupleRequest.date === n.date && !getPartnerCode());
-      }).map(function(n){ return (n.pid || 'l') + n.date; });
-      var key = ids.join('|');
-      if(!key || key === lastAutoOpenKey) return;
-      lastAutoOpenKey = key;
-      renderNotifList();
-      notifModal.classList.add('active');
-      var arr = getNotifications(); arr.forEach(function(n){ n.read = true; }); saveNotifications(arr); updateNotifDot();
-    });
-  }
-  setTimeout(maybeOpenNotifs, 3000);
+  // Ծանուցումների էկրանը ինքնուրույն չի բացվում. օգտատերը բացում է զանգակով
+  function maybeOpenNotifs(){}
 
   function refreshOpenNotifList(){
     if(notifModal.classList.contains('active')) renderNotifList();
@@ -2051,12 +2043,12 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function ensureCoupleListeners(){
     if(!db) return;
     if(getPartnerCode()){
-      if(isPremium()) startCoupleListener();
+      if(coupleOk()) startCoupleListener();
       return;
     }
     // Մուտքային հայտերը լսում ենք միշտ (նաև առանց Պրեմիումի և երբ մեր հայտն է սպասման մեջ)
     if(!coupleIncomingUnsub) watchIncomingRequests();
-    if(getPendingTarget() && !couplePendingUnsub && isPremium()) watchPendingRequest(getPendingTarget());
+    if(getPendingTarget() && !couplePendingUnsub) watchPendingRequest(getPendingTarget());
   }
 
   function getPartnerCode(){
@@ -2065,7 +2057,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   function setPartnerCode(code){
     try{
       if(code) localStorage.setItem('kspasemPartnerCode', code);
-      else localStorage.removeItem('kspasemPartnerCode');
+      else { localStorage.removeItem('kspasemPartnerCode'); localStorage.removeItem('kspasemCouplePremium'); }
     }catch(err){}
   }
   function getPendingTarget(){
@@ -2084,8 +2076,8 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   }
 
   function updateCoupleSyncUI(){
-    var linked = isPremium() && !!getPartnerCode();
-    var pending = isPremium() && !!getPendingTarget() && !linked;
+    var linked = !!getPartnerCode();
+    var pending = !!getPendingTarget() && !linked;
     var coupleLinkedIndicator = document.getElementById('coupleLinkedIndicator');
     if(coupleLinkedBox) coupleLinkedBox.style.display = linked ? 'flex' : 'none';
     if(couplePendingBox) couplePendingBox.style.display = pending ? 'flex' : 'none';
@@ -2096,7 +2088,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
   function startCoupleListener(){
     var coupleId = getCoupleId();
-    if(!db || !coupleId || !isPremium()) return;
+    if(!db || !coupleId || !coupleOk()) return;
     if(coupleUnsub && coupleListenId === coupleId) return;
     if(coupleUnsub){ coupleUnsub(); coupleUnsub = null; }
     coupleListenId = coupleId;
@@ -2113,6 +2105,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         if(cutoff) wipeMemoriesSince(cutoff);
         setPartnerCode('');
         try{ localStorage.removeItem('kspasemCoupleConnectedAt'); }catch(err){}
+        restorePreLink();
         updatePremiumUI();
         updateCoupleSyncUI();
         watchIncomingRequests();
@@ -2267,7 +2260,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   }
 
   function pushEvent(title, body){
-    var ref = coupleRef(); if(!ref || !isPremium()) return;
+    var ref = coupleRef(); if(!ref || !coupleOk()) return;
     ref.set({ lastEvent: { id: 'e' + Date.now(), fromCode: getDeviceCode(), title: title, body: body, at: Date.now() } }, { merge: true }).catch(function(){});
   }
 
@@ -2337,8 +2330,67 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       rq.onsuccess = function(){ var r = rq.result; cb(r && r.dataUrl ? r : null); };
     }catch(err){ cb(null); }
   }
+
+  /* ===== Մինչ կապակցման տվյալները. չեղարկելիս երկուսի մոտ էլ վերադառնում են ===== */
+  function idbPut(dbh, store, key, val){ try{ dbh.transaction(store, 'readwrite').objectStore(store).put(val, key); }catch(e){} }
+  function idbDel(dbh, store, key){ try{ dbh.transaction(store, 'readwrite').objectStore(store).delete(key); }catch(e){} }
+  function idbGet(dbh, store, key, cb){
+    if(!dbh) return cb(null);
+    try{
+      var rq = dbh.transaction(store, 'readonly').objectStore(store).get(key);
+      rq.onsuccess = function(){ cb(rq.result || null); };
+      rq.onerror = function(){ cb(null); };
+    }catch(e){ cb(null); }
+  }
+  function takePreLinkSnapshot(cb){
+    var exists = false; try{ exists = !!localStorage.getItem('kspasemPreLink'); }catch(e){}
+    if(exists) return cb();
+    var fin = false; function done(){ if(fin) return; fin = true; cb(); }
+    setTimeout(done, 4000);
+    var snap = { name: nameInput.value.trim(), startDate: startInput.value, returnDate: returnInput.value, bg: false, song: false, special: false, songName: '' };
+    var sp = JSON.stringify(getSpecialDays() || {});
+    if(sp.length > 2){ snap.special = true; if(photoDB) idbPut(photoDB, 'photo', 'preLinkSpecial', sp); }
+    readLocalBg(function(bg){
+      if(bg){ snap.bg = true; if(photoDB) idbPut(photoDB, 'photo', 'preLinkBg', bg); }
+      readLocalSong(function(sg){
+        if(sg){ snap.song = true; snap.songName = sg.name || ''; if(songDB) idbPut(songDB, 'songs', 'preLinkSong', sg); }
+        try{ localStorage.setItem('kspasemPreLink', JSON.stringify(snap)); }catch(e){}
+        done();
+      });
+    });
+  }
+  function restorePreLink(){
+    var snap = null; try{ snap = JSON.parse(localStorage.getItem('kspasemPreLink') || 'null'); }catch(e){}
+    if(!snap) return;
+    try{ localStorage.removeItem('kspasemPreLink'); }catch(e){}
+    try{ localStorage.removeItem('kspasemBaseApplied'); }catch(e){}
+    applyName(snap.name);
+    applyDates(snap.startDate, snap.returnDate);
+    idbGet(photoDB, 'photo', 'preLinkSpecial', function(sp){
+      var obj = {}; if(snap.special && sp){ try{ obj = JSON.parse(sp) || {}; }catch(e){} }
+      saveSpecialDays(obj); refreshCalendarMarks();
+      if(photoDB) idbDel(photoDB, 'photo', 'preLinkSpecial');
+    });
+    idbGet(photoDB, 'photo', 'preLinkBg', function(bg){
+      if(snap.bg && bg){ applyBg(bg); }
+      else {
+        // Սկզբում նկար չի եղել. ջնջում ենք զույգի նկարը և վերադառնում ենք սկզբնականին
+        readLocalBg(function(cur){
+          if(cur && photoDB){ idbDel(photoDB, 'photo', 'bgPhoto'); setTimeout(function(){ try{ location.reload(); }catch(e){} }, 900); }
+        });
+      }
+      if(photoDB) idbDel(photoDB, 'photo', 'preLinkBg');
+    });
+    idbGet(songDB, 'songs', 'preLinkSong', function(sg){
+      if(snap.song && sg && sg.dataUrl){ applySong(sg.dataUrl, sg.name || snap.songName); }
+      else { readLocalSong(function(cur){ if(cur && deleteSongBtn) deleteSongBtn.click(); }); }
+      if(songDB) idbDel(songDB, 'songs', 'preLinkSong');
+    });
+    coupleToast('↩️ Տվյալները վերադարձան մինչ կապակցման վիճակին');
+  }
+
   function pushBase(){
-    var ref = coupleRef(); if(!ref || !isPremium()) return;
+    var ref = coupleRef(); if(!ref || !coupleOk()) return;
     var ts = Date.now(), base = { fromCode: getDeviceCode(), createdAt: new Date(ts).toISOString(),
       name: nameInput.value.trim(), startDate: startInput.value, returnDate: returnInput.value, bg: null, song: null, special: null };
     var jobs = [];
@@ -2382,7 +2434,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
   // --- Առաջարկներ. փոփոխությունը ուղարկվում է զույգին՝ ընդունելու կամ մերժելու համար ---
   function sendProposal(pid, doc, title, body){
-    var ref = coupleRef(); if(!ref || !isPremium() || !getPartnerCode()) return Promise.resolve();
+    var ref = coupleRef(); if(!ref || !coupleOk() || !getPartnerCode()) return Promise.resolve();
     doc.fromCode = getDeviceCode(); doc.createdAt = new Date().toISOString(); doc.status = 'pending';
     return ref.collection('proposals').doc(pid).set(doc).then(function(){ pushEvent(title, body); }).catch(syncErr);
   }
@@ -2394,7 +2446,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     sendProposal(pid, { kind: 'bg', dataUrl: dataUrl }, '🖼 Զույգդ փոխել է գլխավոր նկարը', 'Ուզու՞մ ես դու էլ փոխել։ Բացիր ծանուցումները։');
   }
   function proposeSong(dataUrl, name){
-    var ref = coupleRef(); if(!ref || !isPremium()) return;
+    var ref = coupleRef(); if(!ref || !coupleOk()) return;
     var prev = null; try{ prev = JSON.parse(localStorage.getItem('kspasemLastSongProp') || 'null'); }catch(e){}
     if(prev){ ref.collection('proposals').doc(prev.pid).delete().catch(function(){}); deleteMedia(prev.pid, prev.parts); }
     var pid = 'song_' + Date.now();
@@ -2519,7 +2571,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   var suppressDatesEvent = false;
   function pushCoupleDates(){
     var coupleId = getCoupleId();
-    if(!db || !coupleId || !isPremium()) return;
+    if(!db || !coupleId || !coupleOk()) return;
     var payload = { startDate: startInput.value, returnDate: returnInput.value, updatedAt: new Date().toISOString(), updatedBy: getDeviceCode() };
     db.collection('couples').doc(coupleId).set(payload, { merge: true }).then(function(){
       if(!suppressDatesEvent) pushEvent('📆 Զույգդ փոխել է ամսաթվերը', 'Նոր ամսաթվերը արդեն կիրառված են քո ապպում։');
@@ -2530,7 +2582,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   // couple-ի subcollection-ը։ photoData-ն (եթե կա) սեղմված base64 նկար է։
   function pushCoupleNote(type, caption, text, photoData){
     var coupleId = getCoupleId();
-    if(!db || !coupleId || !isPremium()) return;
+    if(!db || !coupleId || !coupleOk()) return;
     var payload = {
       memType: type,
       caption: caption || '',
@@ -2578,7 +2630,19 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     if(coupleIncomingUnsub){ coupleIncomingUnsub(); coupleIncomingUnsub = null; }
     if(couplePendingUnsub){ couplePendingUnsub(); couplePendingUnsub = null; }
     var coupleId = getCoupleId();
-    if(db && coupleId){
+    if(!(db && coupleId)) return;
+    // 1) պահում ենք կապակցումից առաջվա տվյալները, 2) պարզում ենք՝ զույգերից մեկը Պրեմիում է
+    takePreLinkSnapshot(function(){
+      function proceed(pp){
+        try{ localStorage.setItem('kspasemCouplePremium', (isPremium() || pp) ? '1' : '0'); }catch(e){}
+        linkContinue();
+      }
+      if(isPremium()) return proceed(false);
+      db.collection('users').doc(partnerCode).get().then(function(d){
+        proceed(!!(d.exists && d.data().premium === true));
+      }).catch(function(){ proceed(true); });
+    });
+    function linkContinue(){
       db.collection('couples').doc(coupleId).get().then(function(doc){
         var stale = !!(doc.exists && doc.data().disconnectedAt);
         var existingConnectedAt = doc.exists && !stale ? doc.data().connectedAt : null;
@@ -2588,9 +2652,6 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         // Հայտն ուղարկողի ամբողջ տվյալները դառնում են երկուսինը. ուղարկողը հրապարակում է,
         // ընդունողը ստանում ու կիրառում է startCoupleListener-ով (applyBase)
         if(isSender) pushBase();
-        // Կապակցման պահը գրանցում ենք թե՛ ընդհանուր (Firestore), թե՛ տեղում.
-        // սա այն սահմանագիծն է, որից հետո ավելացրած հիշողությունները
-        // անջատվելու դեպքում ջնջվելու են երկուսի մոտից էլ
         var connectedAt = existingConnectedAt || new Date().toISOString();
         try{ localStorage.setItem('kspasemCoupleConnectedAt', connectedAt); }catch(err){}
         if(!existingConnectedAt){
@@ -2598,6 +2659,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         }
         startCoupleListener();
         updatePremiumUI();
+        updateCoupleSyncUI();
         coupleToast('💞 Կապակցված ես');
       });
     }
@@ -2667,10 +2729,6 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
 
   if(coupleLinkBtn){
     coupleLinkBtn.addEventListener('click', function(){
-      if(!isPremium()){
-        coupleToast('🔒 Couple Sync-ը հասանելի է միայն Պրեմիում օգտատերերին');
-        return;
-      }
       var code = (couplePartnerCodeInput.value || '').trim().toUpperCase();
       if(!code){ return; }
       if(code === getDeviceCode()){
@@ -2678,18 +2736,28 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         return;
       }
       if(!db){ coupleToast('Կապ չկա սերվերի հետ'); return; }
-      db.collection('linkRequests').doc(code).set({
-        fromCode: getDeviceCode(),
-        status: 'pending',
-        date: new Date().toISOString()
-      }).then(function(){
-        setPendingTarget(code);
-        updateCoupleSyncUI();
-        watchPendingRequest(code);
-        coupleToast('Հայտն ուղարկվեց');
-      }).catch(function(){
-        coupleToast('Չհաջողվեց ուղարկել, փորձիր նորից');
-      });
+      function send(){
+        db.collection('linkRequests').doc(code).set({
+          fromCode: getDeviceCode(),
+          fromPremium: isPremium(),
+          status: 'pending',
+          date: new Date().toISOString()
+        }).then(function(){
+          setPendingTarget(code);
+          updateCoupleSyncUI();
+          watchPendingRequest(code);
+          coupleToast('Հայտն ուղարկվեց');
+        }).catch(function(){
+          coupleToast('Չհաջողվեց ուղարկել, փորձիր նորից');
+        });
+      }
+      // Բավական է, որ զույգերից մեկը Պրեմիում լինի
+      if(isPremium()){ send(); return; }
+      db.collection('users').doc(code).get().then(function(doc){
+        var d = doc.exists ? doc.data() : null;
+        if(d && d.premium === true) send();
+        else coupleToast('🔒 Կապակցվելու համար զույգերից գոնե մեկը պետք է ունենա Պրեմիում');
+      }).catch(function(){ coupleToast('Չհաջողվեց ստուգել, փորձիր նորից'); });
     });
   }
 
@@ -2714,10 +2782,6 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     coupleAcceptBtn.addEventListener('click', function(){
       var fromCode = coupleIncomingFrom ? coupleIncomingFrom.textContent : '';
       if(!fromCode || !db) return;
-      if(!isPremium()){
-        coupleToast('🔒 Հաստատելու համար անհրաժեշտ է Պրեմիում');
-        return;
-      }
       db.collection('linkRequests').doc(getDeviceCode()).set({ status: 'accepted' }, { merge: true }).then(function(){
         if(coupleIncomingBox) coupleIncomingBox.style.display = 'none';
         finalizeLink(fromCode, false);
@@ -2745,7 +2809,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
   var coupleResyncBtn = document.getElementById('coupleResyncBtn');
   if(coupleResyncBtn){
     coupleResyncBtn.addEventListener('click', function(){
-      if(!getPartnerCode() || !isPremium()) return;
+      if(!getPartnerCode() || !coupleOk()) return;
       if(!window.confirm('Քո տվյալները (գլխավոր նկար, երգ, օրեր, հատուկ օրեր, անուն) կուղարկվեն զույգիդ և կփոխարինեն նրա տվյալները։ Շարունակե՞լ։')) return;
       pushBase();
       coupleToast('💞 Տվյալները ուղարկվում են զույգիդ…');
@@ -2776,6 +2840,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       if(cutoff) wipeMemoriesSince(cutoff);
       setPartnerCode('');
       try{ localStorage.removeItem('kspasemCoupleConnectedAt'); }catch(err){}
+      restorePreLink();
       if(coupleUnsub){ coupleUnsub(); coupleUnsub = null; }
       updatePremiumUI();
       updateCoupleSyncUI();
@@ -3013,7 +3078,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         // սեղմվում են (base64) և ուղարկվում են Firestore-ի փաստաթղթի սահմանաչափի
         // տակ։ Ձայն/վիդեո ֆայլերը դեռ չեն սինքրոնացվում, քանի որ շատ մեծ են
         // Firestore-ի համար (անհրաժեշտ կլինի Firebase Storage)։
-        if(getPartnerCode() && isPremium()){
+        if(getPartnerCode() && coupleOk()){
           if(isText){
             pushCoupleNote(memSelectedType, record.caption, record.text);
           } else if(memSelectedType === 'photo' && file){
@@ -3551,26 +3616,26 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     var arr = getNotifications();
     notifList.innerHTML = '';
     if(arr.length === 0){
-      notifList.innerHTML = '<div style="color:rgba(255,255,255,0.4); font-size:13px; text-align:center; padding:20px 0;">Դեռ ծանուցումներ չկան</div>';
+      notifList.innerHTML = '<div style="color:rgba(0,0,0,0.45); font-size:13px; text-align:center; padding:20px 0;">Դեռ ծանուցումներ չկան</div>';
       return;
     }
     arr.forEach(function(n){
       var row = document.createElement('div');
-      row.style.cssText = 'display:flex; gap:10px; align-items:flex-start; background:rgba(255,255,255,0.06); border-radius:14px; padding:10px 12px;';
+      row.style.cssText = 'display:flex; gap:10px; align-items:flex-start; background:rgba(20,40,28,0.06); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:12px 14px;';
       var d = new Date(n.date);
-      var titleHtml = n.title ? '<div style="color:#fff; font-size:13px; font-weight:800; line-height:1.35; margin-bottom:2px;">' + escapeNotifHtml(n.title) + '</div>' : '';
+      var titleHtml = n.title ? '<div style="color:#14261b; font-size:13.5px; font-weight:800; line-height:1.35; margin-bottom:2px;">' + escapeNotifHtml(n.title) + '</div>' : '';
       row.innerHTML =
         '<img src="assets/images/day-celebrate-icon.png" style="width:22px; height:22px; flex-shrink:0; border-radius:6px; object-fit:cover;">' +
         '<div style="flex:1; min-width:0;">' +
           titleHtml +
-          '<div style="color:rgba(255,255,255,0.85); font-size:12.5px; font-weight:400; line-height:1.4;">' + escapeNotifHtml(n.text) + '</div>' +
-          '<div style="color:rgba(255,255,255,0.4); font-size:10.5px; margin-top:3px;">' + d.toLocaleString('hy-AM') + '</div>' +
+          '<div style="color:rgba(0,0,0,0.78); font-size:12.5px; font-weight:400; line-height:1.4;">' + escapeNotifHtml(n.text) + '</div>' +
+          '<div style="color:rgba(0,0,0,0.45); font-size:10.5px; margin-top:3px;">' + d.toLocaleString('hy-AM') + '</div>' +
         '</div>';
       // Առաջարկ զույգից. նկար/երգ ձախ կողմում (սեղմելիս բացվում է), կոճակներ՝ ներքևում
       if(n.type === 'proposal'){
         if(n.kind !== 'song' && n.thumb){
           var tb = document.createElement('div');
-          tb.style.cssText = 'width:56px; height:56px; flex-shrink:0; border-radius:12px; cursor:pointer; background:url("' + n.thumb + '") center/cover; border:1px solid rgba(255,255,255,0.3);';
+          tb.style.cssText = 'width:56px; height:56px; flex-shrink:0; border-radius:12px; cursor:pointer; background:url("' + n.thumb + '") center/cover; border:1px solid rgba(0,0,0,0.15);';
           tb.addEventListener('click', function(){ previewProposal(n, tb); });
           row.appendChild(tb);
         }
@@ -3587,7 +3652,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
         if(n.status === 'pending'){
           var act = document.createElement('div');
           act.style.cssText = 'display:flex; gap:8px; margin-top:8px;';
-          [['Փոխել', '#3f7d4e', true], ['Չփոխել', 'rgba(224,137,122,0.35)', false]].forEach(function(a){
+          [['Փոխել', '#3f7d4e', true], ['Չփոխել', '#d9604f', false]].forEach(function(a){
             var b = document.createElement('button');
             b.type = 'button'; b.textContent = a[0];
             b.style.cssText = 'flex:1; padding:9px; border:none; border-radius:11px; font-family:inherit; font-size:12.5px; font-weight:700; color:#fff; cursor:pointer; background:' + a[1] + ';';
@@ -3605,7 +3670,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
           box.appendChild(act);
         } else if(n.status === 'accepted' || n.status === 'declined'){
           var st = document.createElement('div');
-          st.style.cssText = 'color:rgba(255,255,255,0.6); font-size:11.5px; margin-top:4px;';
+          st.style.cssText = 'color:rgba(0,0,0,0.55); font-size:11.5px; margin-top:4px;';
           st.textContent = n.status === 'accepted' ? 'Փոխված է ✓' : 'Չփոխվեց';
           box.appendChild(st);
         }
@@ -3614,13 +3679,13 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       if(n.type === 'linkRequest' && coupleRequest && coupleRequest.date === n.date && !getPartnerCode()){
         var actions = document.createElement('div');
         actions.style.cssText = 'display:flex; gap:8px; margin-top:8px;';
-        [['Հաստատել', coupleAcceptBtn, '#3f7d4e'], ['Մերժել', coupleDeclineBtn, 'rgba(224,137,122,0.35)']].forEach(function(a){
+        [['Հաստատել', coupleAcceptBtn, '#3f7d4e'], ['Մերժել', coupleDeclineBtn, '#d9604f']].forEach(function(a){
           var b = document.createElement('button');
           b.type = 'button';
           b.textContent = a[0];
           b.style.cssText = 'flex:1; padding:9px; border:none; border-radius:11px; font-family:inherit; font-size:12.5px; font-weight:700; color:#fff; cursor:pointer; background:' + a[2] + ';';
           b.addEventListener('click', function(){
-            var needPremium = a[1] === coupleAcceptBtn && !isPremium();
+            var needPremium = false;
             notifModal.classList.remove('active');
             if(needPremium) document.getElementById('premiumBtn').click();
             a[1].click();
