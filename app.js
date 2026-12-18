@@ -2370,9 +2370,58 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
       if(bg){ snap.bg = true; if(photoDB) idbPut(photoDB, 'photo', 'preLinkBg', bg); }
       readLocalSong(function(sg){
         if(sg){ snap.song = true; snap.songName = sg.name || ''; if(songDB) idbPut(songDB, 'songs', 'preLinkSong', sg); }
-        try{ localStorage.setItem('kspasemPreLink', JSON.stringify(snap)); }catch(e){}
-        done();
+        // Հիշողությունները պահում ենք կողքին ու զրոյացնում. կապակցվածի մոտ սկսվում է դատարկից
+        backupAndClearMemories(snap, function(){
+          try{ localStorage.setItem('kspasemPreLink', JSON.stringify(snap)); }catch(e){}
+          done();
+        });
       });
+    });
+  }
+  function backupAndClearMemories(snap, cb){
+    if(!memDB || !photoDB) return cb();
+    try{
+      var rq = memDB.transaction('entries', 'readonly').objectStore('entries').getAll();
+      rq.onerror = function(){ cb(); };
+      rq.onsuccess = function(){
+        var arr = rq.result || [];
+        var counts = '{}'; try{ counts = localStorage.getItem('kspasemMemCounts') || '{}'; }catch(e){}
+        var wtx;
+        try{ wtx = photoDB.transaction('photo', 'readwrite'); wtx.objectStore('photo').put(arr, 'preLinkMemories'); }
+        catch(e){ return cb(); }
+        wtx.onerror = function(){ cb(); };
+        wtx.onabort = function(){ cb(); };
+        wtx.oncomplete = function(){
+          snap.mem = true; snap.memCounts = counts;
+          try{
+            var ctx = memDB.transaction('entries', 'readwrite');
+            ctx.objectStore('entries').clear();
+            ctx.oncomplete = function(){
+              try{ localStorage.setItem('kspasemMemCounts', '{}'); }catch(e){}
+              try{ loadMemCounts(); }catch(e){}
+              cb();
+            };
+            ctx.onerror = function(){ cb(); };
+          }catch(e){ cb(); }
+        };
+      };
+    }catch(e){ cb(); }
+  }
+  function restoreMemories(snap){
+    if(!snap || !snap.mem || !memDB) return;
+    idbGet(photoDB, 'photo', 'preLinkMemories', function(arr){
+      arr = arr || [];
+      try{
+        var tx = memDB.transaction('entries', 'readwrite');
+        var st = tx.objectStore('entries');
+        st.clear();
+        arr.forEach(function(rec){ st.put(rec); });
+        tx.oncomplete = function(){
+          try{ localStorage.setItem('kspasemMemCounts', snap.memCounts || '{}'); }catch(e){}
+          try{ loadMemCounts(); }catch(e){}
+          if(photoDB) idbDel(photoDB, 'photo', 'preLinkMemories');
+        };
+      }catch(e){}
     });
   }
   function restorePreLink(){
@@ -2382,6 +2431,7 @@ try{ localStorage.removeItem('kspasemLocation'); localStorage.removeItem('kspase
     try{ localStorage.removeItem('kspasemBaseApplied'); }catch(e){}
     applyName(snap.name);
     applyDates(snap.startDate, snap.returnDate);
+    restoreMemories(snap);
     idbGet(photoDB, 'photo', 'preLinkSpecial', function(sp){
       var obj = {}; if(snap.special && sp){ try{ obj = JSON.parse(sp) || {}; }catch(e){} }
       saveSpecialDays(obj); refreshCalendarMarks();
