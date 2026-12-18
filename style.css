@@ -3768,9 +3768,14 @@
   #notifModal #notifTitle{ font-size:20px !important; }
   /* պատկերակի տակ կլոր ֆոն՝ ինչպես ✕ կոճակի մոտ */
   #notifModal #notifList > div > div:first-child{ background:rgba(255,255,255,0.14) !important; border-radius:50% !important; }
-  /* սահուն բացում/փակում՝ ամբողջ պատուհանը մեկ կտորով */
-  #notifModal.reset-modal{ transform:translateY(40px); transition:opacity .35s ease, transform .4s cubic-bezier(.2,.9,.3,1), visibility 0s linear .4s !important; }
-  #notifModal.reset-modal.active{ transform:none; transition:opacity .3s ease, transform .4s cubic-bezier(.2,.9,.3,1), visibility 0s !important; }
+  /* սահուն բացում/փակում՝ մեկ պատուհան է սահում ներքևից վերև և հակառակը */
+  #notifModal.reset-modal{ opacity:1 !important; transform:translateY(100%); transition:transform .4s cubic-bezier(.32,.72,0,1), visibility 0s linear .4s !important; will-change:transform; }
+  #notifModal.reset-modal.active{ transform:translateY(0); transition:transform .4s cubic-bezier(.32,.72,0,1), visibility 0s !important; }
+  /* նվագարկման կոճակը՝ ծանուցման վերևի աջ անկյունում */
+  #notifModal #notifList > div{ position:relative; }
+  #notifModal #notifList .np-play{ position:absolute !important; top:14px; right:14px; margin:0 !important; }
+  #notifModal #notifList div:has(> .np-play){ margin:0 !important; }
+  #notifModal #notifList > div > div:nth-child(2):has(.np-play){ padding-right:48px; }
   #notifModal .reset-modal-card, #notifModal.active .reset-modal-card{ transform:none !important; opacity:1 !important; transition:none !important; }
   /* վերնագիրը և ✕-ը սահում են ցանկի հետ միասին */
   #notifModal .reset-modal-card{ display:block !important; overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
